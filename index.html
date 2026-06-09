@@ -1,0 +1,807 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>爆！すもう 〜対戦〜</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    height: 100%;
+    background: radial-gradient(circle at 50% -10%, #4a3420 0%, #221913 55%, #0d0a07 100%);
+    font-family: "Hiragino Maru Gothic ProN", "Yu Gothic", "Meiryo", sans-serif;
+    color: #fff; overflow: hidden; touch-action: none; user-select: none;
+  }
+  #wrap { display: flex; flex-direction: column; align-items: center; height: 100%; justify-content: center; gap: 6px; padding: 6px; }
+  .title { font-size: 20px; font-weight: 900; letter-spacing: 1px; color: #ffcf4d; text-shadow: 0 2px 0 #8a4b00, 0 0 16px rgba(255,180,40,.5); }
+  #hud { display: flex; align-items: stretch; gap: 8px; width: 100%; max-width: 520px; justify-content: center; }
+  .pcard { flex: 1; max-width: 200px; background: rgba(0,0,0,.28); border-radius: 12px; padding: 6px 10px; border: 2px solid transparent; }
+  .pcard.you { border-color: #4a90d9; }
+  .pcard.com { border-color: #d9534f; text-align: right; }
+  .pname { font-size: 12px; font-weight: 800; opacity: .85; }
+  .pscore { font-size: 24px; font-weight: 900; line-height: 1; }
+  .pnext { font-size: 11px; color: #d8c39a; margin-top: 2px; min-height: 14px; }
+  .vs { display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  .vs b { font-size: 22px; font-weight: 900; color: #ff5a3c; text-shadow: 0 0 12px rgba(255,90,60,.6); }
+  .vs small { font-size: 10px; color: #b69a72; }
+  #stage { position: relative; }
+  canvas { display: block; border-radius: 14px; background: #14100b; box-shadow: 0 16px 38px rgba(0,0,0,.55); touch-action: none; }
+  #overlay { position: absolute; inset: 0; display: none; flex-direction: column; align-items: center; justify-content: center; background: rgba(10,7,4,.82); border-radius: 14px; gap: 12px; text-align: center; padding: 16px; }
+  #overlay.show { display: flex; }
+  #overlay h1 { font-size: 40px; text-shadow: 0 0 22px currentColor; }
+  #overlay p { font-size: 15px; color: #ffd98a; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+  .btn { padding: 11px 24px; font-size: 17px; font-weight: 900; border: none; border-radius: 999px; cursor: pointer; color: #3a1d00; background: linear-gradient(#ffd24d, #ff9d2e); box-shadow: 0 5px 0 #b85e00, 0 8px 16px rgba(0,0,0,.4); font-family: inherit; transition: transform .05s; }
+  .btn:active { transform: translateY(3px); box-shadow: 0 2px 0 #b85e00; }
+  .diff { display: flex; gap: 6px; }
+  .diffb { padding: 6px 12px; font-size: 13px; font-weight: 800; border: 2px solid #6a4a26; border-radius: 999px; cursor: pointer; color: #e9d3a8; background: rgba(0,0,0,.25); font-family: inherit; }
+  .diffb.on { background: linear-gradient(#ffd24d, #ff9d2e); color: #3a1d00; border-color: #ffd24d; }
+  #tip { font-size: 11px; color: #b69a72; max-width: 520px; text-align: center; line-height: 1.6; }
+  #record { font-size: 11px; color: #9a8463; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div class="title">爆！すもう 〜対戦〜</div>
+  <div id="hud">
+    <div class="pcard you">
+      <div class="pname">あなた</div>
+      <div class="pscore" id="scoreYou">0</div>
+      <div class="pnext" id="nextYou"></div>
+    </div>
+    <div class="vs"><b>VS</b><small id="record">0勝 0敗</small></div>
+    <div class="pcard com">
+      <div class="pname">COM</div>
+      <div class="pscore" id="scoreCom">0</div>
+      <div class="pnext" id="nextCom"></div>
+    </div>
+  </div>
+  <div id="stage">
+    <canvas id="cv"></canvas>
+    <div id="overlay">
+      <h1 id="ovTitle">かち！</h1>
+      <p id="ovMsg"></p>
+      <div class="diff">
+        <button class="diffb" data-d="easy">やさしい</button>
+        <button class="diffb on" data-d="normal">ふつう</button>
+        <button class="diffb" data-d="hard">つよい</button>
+      </div>
+      <button class="btn" id="restart">もう一番！</button>
+    </div>
+  </div>
+  <div id="tip">
+    左半分（青）があなたの土俵。<b>マウス/指で左右に動かして、クリックかタップで力士を落とす</b>（PCは ← → と スペース）。<br>
+    同じ力士がぶつかると<b>合体して出世</b>。合体した力士の<b>体型で相手への攻撃が変化</b>：
+    あんこ型＝おじゃま投下／ソップ型＝重力加速／筋肉型＝ぶちかまし／横綱＝雷電。相手を土俵際に押し出せば勝ち！
+  </div>
+</div>
+
+<script>
+(() => {
+  "use strict";
+
+  // ============================================================
+  //  データ定義
+  // ============================================================
+  const RANK_NAMES = ["序ノ口","序二段","三段目","幕下","十両","前頭","小結","関脇","大関","横綱"];
+  const NUM_RANKS = 10, SPAWNABLE = 3;
+  const BASE_R = 14, GROWTH = 1.205;
+
+  // 体型ごとの肌（ランクで微妙に変化）と、ランクごとのまわし色
+  const SKINS = ["#f2c9a0","#f0c098","#eeb78f","#ecae86","#efb98a","#e8a87c","#e6a274","#f0c69a","#e9b07e","#f6e3c0"];
+  const BELTS = ["#4a5fb0","#c0392b","#2e8b57","#8e44ad","#16a085","#e67e22","#2980b9","#c79a1e","#34495e","#d4af37"];
+
+  const FORMS = ["anko","soppu","power"];        // 出現する体型（横綱はランク9合体時のみ）
+  const FORM_NAMES = { anko:"あんこ型", soppu:"ソップ型", power:"筋肉型", yokozuna:"横綱型", garbage:"おじゃま" };
+  const ATK_NAME  = { anko:"のしかかり", soppu:"突き押し", power:"ぶちかまし", yokozuna:"雷電" };
+  const ATK_COLOR = { anko:"#e67e22", soppu:"#1ab6c0", power:"#e74c3c", yokozuna:"#ffd24d" };
+
+  // バランス（ワークフロー設計値）
+  const B = {
+    anko:     { base:1, perRank:0.45, max:5 },
+    soppu:    { mult:1.9, baseDur:90, perDur:22 },
+    power:    { base:2.2, perRank:0.62 },
+    yokozuna: { quake:75, garbage:4, jolt:6.5 },
+    grace:150,
+  };
+  const AI_CFG = {
+    easy:   { interval:72, rand:0.45 },
+    normal: { interval:52, rand:0.28 },
+    hard:   { interval:40, rand:0.12 },
+  };
+  const AI_HEIGHT_PEN = 1.4, AI_MERGE_BONUS = 2.6, AI_FORM_BONUS = 0.5;
+
+  const DROP_CD = 18;
+
+  // ============================================================
+  //  レイアウト
+  // ============================================================
+  const cv = document.getElementById("cv");
+  const ctx = cv.getContext("2d");
+  let BW = 190, BH = 408, GAP = 30, S = 1, CW = 410, CH = 408, DEATHY = 65;
+
+  function fit() {
+    let aw = Math.min(window.innerWidth - 10, 520);
+    let bw = aw / 2.16;
+    let bh = bw * 2.15;
+    const maxH = window.innerHeight - 180;
+    if (bh > maxH) { const f = maxH / bh; bw *= f; bh *= f; }
+    BW = Math.round(bw); BH = Math.round(bh); GAP = Math.round(BW * 0.16);
+    S = BW / 190; DEATHY = BH * 0.155;
+    CW = BW * 2 + GAP; CH = BH;
+    const dpr = window.devicePixelRatio || 1;
+    cv.width = CW * dpr; cv.height = CH * dpr;
+    cv.style.width = CW + "px"; cv.style.height = CH + "px";
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const ov = document.getElementById("overlay");
+    ov.style.width = CW + "px"; ov.style.height = CH + "px";
+  }
+
+  const clamp = (v,a,b) => v < a ? a : v > b ? b : v;
+  const rnd = (a,b) => a + Math.random() * (b - a);
+  function radiusForRank(rank) { return BASE_R * Math.pow(GROWTH, rank) * S; }
+
+  function shade(hex, amt) {
+    const n = parseInt(hex.slice(1), 16);
+    let r = clamp((n >> 16) + amt, 0, 255), g = clamp(((n >> 8) & 255) + amt, 0, 255), b = clamp((n & 255) + amt, 0, 255);
+    return `rgb(${r},${g},${b})`;
+  }
+  function paletteForRank(rank) {
+    const skin = SKINS[rank], belt = BELTS[rank];
+    return { skin, skinLight: shade(skin, 30), skinShade: shade(skin, -44), belt, beltShade: shade(belt, -42), hair: "#2a1d12", accent: "#cf5a44" };
+  }
+  const GREY_PAL = { skin:"#7a8088", skinLight:"#9aa0a6", skinShade:"#474c52", belt:"#3a3f45", beltShade:"#23272b", hair:"#2a2d31", accent:"#566" };
+
+  // ============================================================
+  //  力士の描画関数（体型別・並列ワークフロー生成 / レビュー済み）
+  // ============================================================
+  function drawAnko(ctx, r, pal, t) {
+    var R = Math.max(8, r);
+    var br = 1 + 0.02 * Math.sin(t * 0.05);
+    var hb = 1 + 0.012 * Math.sin(t * 0.05 + 0.6);
+    ctx.save(); ctx.lineJoin = "round"; ctx.lineCap = "round";
+    var by = R * 0.18, bw = R * 0.96 * br, bh = R * 0.80 * br;
+    var bg = ctx.createRadialGradient(-R * 0.22, by - bh * 0.45, R * 0.06, 0, by, bw);
+    bg.addColorStop(0, pal.skinLight); bg.addColorStop(0.55, pal.skin); bg.addColorStop(1, pal.skinShade);
+    ctx.fillStyle = bg; ctx.beginPath(); ctx.ellipse(0, by, bw, bh, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = pal.skin; ctx.beginPath(); ctx.ellipse(0, -R * 0.18, R * 0.78, R * 0.42, 0, Math.PI, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = pal.skinShade; ctx.globalAlpha = 0.55; ctx.lineWidth = R * 0.10;
+    ctx.beginPath(); ctx.ellipse(0, by + bh * 0.30, bw * 0.74, bh * 0.40, 0, 0.15 * Math.PI, 0.85 * Math.PI); ctx.stroke(); ctx.globalAlpha = 1;
+    ctx.fillStyle = pal.skinShade; ctx.beginPath(); ctx.ellipse(0, by + bh * 0.10, R * 0.05, R * 0.07, 0, 0, Math.PI * 2); ctx.fill();
+    var my = by + bh * 0.46;
+    ctx.fillStyle = pal.belt; ctx.beginPath();
+    ctx.moveTo(-bw * 0.86, my - R * 0.10); ctx.quadraticCurveTo(0, my + R * 0.18, bw * 0.86, my - R * 0.10);
+    ctx.quadraticCurveTo(bw * 0.86, my + R * 0.16, bw * 0.70, my + R * 0.22); ctx.quadraticCurveTo(0, my + R * 0.44, -bw * 0.70, my + R * 0.22);
+    ctx.quadraticCurveTo(-bw * 0.86, my + R * 0.16, -bw * 0.86, my - R * 0.10); ctx.fill();
+    ctx.fillStyle = pal.beltShade; ctx.beginPath();
+    ctx.moveTo(-bw * 0.82, my + R * 0.14); ctx.quadraticCurveTo(0, my + R * 0.40, bw * 0.82, my + R * 0.14); ctx.quadraticCurveTo(0, my + R * 0.30, -bw * 0.82, my + R * 0.14); ctx.fill();
+    ctx.fillStyle = pal.beltShade;
+    for (var i = -1; i <= 1; i++) { ctx.beginPath(); ctx.rect(i * R * 0.18 - R * 0.04, my + R * 0.22, R * 0.08, R * 0.26); ctx.fill(); }
+    ctx.fillStyle = pal.skinShade; ctx.beginPath();
+    ctx.ellipse(-bw * 0.82, by - bh * 0.05, R * 0.20, R * 0.30, 0.4, 0, Math.PI * 2);
+    ctx.ellipse(bw * 0.82, by - bh * 0.05, R * 0.20, R * 0.30, -0.4, 0, Math.PI * 2); ctx.fill();
+    var hy = -R * 0.42 * hb;
+    ctx.fillStyle = pal.skin; ctx.beginPath(); ctx.ellipse(0, hy + R * 0.20, R * 0.40, R * 0.22, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = pal.skinShade; ctx.globalAlpha = 0.5; ctx.lineWidth = R * 0.045;
+    ctx.beginPath(); ctx.arc(0, hy + R * 0.10, R * 0.30, 0.2 * Math.PI, 0.8 * Math.PI); ctx.stroke(); ctx.globalAlpha = 1;
+    var hg = ctx.createRadialGradient(-R * 0.10, hy - R * 0.10, R * 0.04, 0, hy, R * 0.34);
+    hg.addColorStop(0, pal.skinLight); hg.addColorStop(1, pal.skin);
+    ctx.fillStyle = hg; ctx.beginPath(); ctx.ellipse(0, hy, R * 0.32, R * 0.30, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = pal.hair; ctx.beginPath(); ctx.ellipse(0, hy - R * 0.26, R * 0.22, R * 0.12, 0, Math.PI, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(0, hy - R * 0.34, R * 0.07, R * 0.10, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = pal.hair; ctx.lineWidth = R * 0.05; ctx.beginPath();
+    ctx.moveTo(-R * 0.18, hy - R * 0.05); ctx.quadraticCurveTo(-R * 0.10, hy - R * 0.10, -R * 0.04, hy - R * 0.05);
+    ctx.moveTo(R * 0.18, hy - R * 0.05); ctx.quadraticCurveTo(R * 0.10, hy - R * 0.10, R * 0.04, hy - R * 0.05); ctx.stroke();
+    ctx.fillStyle = "#2a1d14"; ctx.beginPath();
+    ctx.arc(-R * 0.11, hy + R * 0.02, R * 0.035, 0, Math.PI * 2); ctx.arc(R * 0.11, hy + R * 0.02, R * 0.035, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = pal.accent; ctx.globalAlpha = 0.45; ctx.beginPath();
+    ctx.arc(-R * 0.19, hy + R * 0.10, R * 0.06, 0, Math.PI * 2); ctx.arc(R * 0.19, hy + R * 0.10, R * 0.06, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1;
+    ctx.strokeStyle = pal.accent; ctx.lineWidth = R * 0.045; ctx.beginPath(); ctx.arc(0, hy + R * 0.10, R * 0.10, 0.15 * Math.PI, 0.85 * Math.PI); ctx.stroke();
+    ctx.fillStyle = pal.skinLight; ctx.globalAlpha = 0.30; ctx.beginPath(); ctx.ellipse(-R * 0.20, by - bh * 0.42, R * 0.26, R * 0.16, -0.3, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1;
+    ctx.restore();
+  }
+
+  function drawSoppu(ctx, r, pal, t) {
+    var br = 1 + 0.02 * Math.sin(t * 0.08);
+    var R = Math.max(8, r), W = R * 0.78;
+    ctx.save();
+    var bodyGrad = ctx.createRadialGradient(-W * 0.3, -R * 0.2, R * 0.1, 0, 0, R);
+    bodyGrad.addColorStop(0, pal.skinLight); bodyGrad.addColorStop(0.55, pal.skin); bodyGrad.addColorStop(1, pal.skinShade);
+    ctx.fillStyle = bodyGrad; ctx.beginPath(); ctx.moveTo(0, -R);
+    ctx.bezierCurveTo(W * 0.95, -R * 0.92, W * 1.02, -R * 0.18, W * 0.92, R * 0.18);
+    ctx.bezierCurveTo(W * 0.78, R * 0.7, W * 0.5, R * 0.98, 0, R * (0.98 * br));
+    ctx.bezierCurveTo(-W * 0.5, R * 0.98, -W * 0.78, R * 0.7, -W * 0.92, R * 0.18);
+    ctx.bezierCurveTo(-W * 1.02, -R * 0.18, -W * 0.95, -R * 0.92, 0, -R); ctx.fill();
+    ctx.strokeStyle = pal.skinShade; ctx.globalAlpha = 0.45; ctx.lineWidth = R * 0.045; ctx.beginPath();
+    ctx.moveTo(-W * 0.5, -R * 0.32); ctx.quadraticCurveTo(0, -R * 0.22, W * 0.5, -R * 0.32);
+    ctx.moveTo(0, -R * 0.2); ctx.quadraticCurveTo(W * 0.04, R * 0.05, 0, R * 0.15);
+    ctx.moveTo(W * 0.35, -R * 0.02); ctx.quadraticCurveTo(W * 0.55, R * 0.05, W * 0.4, R * 0.12);
+    ctx.moveTo(-W * 0.35, -R * 0.02); ctx.quadraticCurveTo(-W * 0.55, R * 0.05, -W * 0.4, R * 0.12); ctx.stroke(); ctx.globalAlpha = 1;
+    ctx.fillStyle = pal.belt; ctx.beginPath();
+    ctx.moveTo(-W * 0.86, R * 0.3); ctx.quadraticCurveTo(0, R * 0.46, W * 0.86, R * 0.3); ctx.lineTo(W * 0.74, R * 0.62); ctx.quadraticCurveTo(0, R * 0.78, -W * 0.74, R * 0.62); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = pal.beltShade;
+    for (var i = -2; i <= 2; i++) { ctx.fillRect(i * W * 0.26 - R * 0.03, R * 0.6, R * 0.06, R * 0.24); }
+    ctx.fillStyle = pal.hair; ctx.beginPath(); ctx.ellipse(0, -R * 0.86, W * 0.5, R * 0.16, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(0, -R * 1.02, W * 0.16, R * 0.13, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = pal.accent; ctx.globalAlpha = 0.5; ctx.beginPath();
+    ctx.ellipse(-W * 0.42, -R * 0.5, W * 0.11, R * 0.07, 0, 0, Math.PI * 2); ctx.ellipse(W * 0.42, -R * 0.5, W * 0.11, R * 0.07, 0, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1;
+    ctx.strokeStyle = pal.hair; ctx.lineWidth = R * 0.055; ctx.lineCap = "round"; ctx.beginPath();
+    ctx.moveTo(-W * 0.42, -R * 0.66); ctx.lineTo(-W * 0.16, -R * 0.6); ctx.moveTo(W * 0.42, -R * 0.66); ctx.lineTo(W * 0.16, -R * 0.6); ctx.stroke();
+    ctx.fillStyle = "#1a1a1a"; ctx.beginPath();
+    ctx.ellipse(-W * 0.28, -R * 0.52, W * 0.07, R * 0.06, 0, 0, Math.PI * 2); ctx.ellipse(W * 0.28, -R * 0.52, W * 0.07, R * 0.06, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(-W * 0.25, -R * 0.55, W * 0.02, 0, Math.PI * 2); ctx.arc(W * 0.31, -R * 0.55, W * 0.02, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = pal.accent; ctx.lineWidth = R * 0.05; ctx.beginPath(); ctx.moveTo(-W * 0.12, -R * 0.36); ctx.quadraticCurveTo(0, -R * 0.31, W * 0.12, -R * 0.36); ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawPower(ctx, r, pal, t) {
+    var br = 1 + 0.02 * Math.sin(t * 0.08);
+    var R = Math.max(8, r);
+    ctx.save();
+    var topY = -R * 0.18, botY = R * 0.92, shW = R * 0.96 * br, waistW = R * 0.62;
+    var g = ctx.createRadialGradient(-R * 0.18, R * 0.18, R * 0.12, 0, R * 0.2, R * 1.25);
+    g.addColorStop(0, pal.skinLight); g.addColorStop(0.5, pal.skin); g.addColorStop(1, pal.skinShade);
+    ctx.beginPath(); ctx.moveTo(-shW, topY + R * 0.16);
+    ctx.quadraticCurveTo(-shW * 1.04, topY - R * 0.02, -shW * 0.78, topY - R * 0.05);
+    ctx.quadraticCurveTo(-R * 0.32, topY - R * 0.16, 0, topY - R * 0.16);
+    ctx.quadraticCurveTo(R * 0.32, topY - R * 0.16, shW * 0.78, topY - R * 0.05);
+    ctx.quadraticCurveTo(shW * 1.04, topY - R * 0.02, shW, topY + R * 0.16);
+    ctx.quadraticCurveTo(shW * 0.92, R * 0.45, waistW, botY);
+    ctx.quadraticCurveTo(0, botY + R * 0.1, -waistW, botY);
+    ctx.quadraticCurveTo(-shW * 0.92, R * 0.45, -shW, topY + R * 0.16); ctx.closePath(); ctx.fillStyle = g; ctx.fill();
+    ctx.fillStyle = pal.skinLight; ctx.globalAlpha = 0.55; ctx.beginPath();
+    ctx.ellipse(-shW * 0.78, topY + R * 0.06, R * 0.2, R * 0.16, -0.4, 0, 6.283); ctx.ellipse(shW * 0.78, topY + R * 0.06, R * 0.2, R * 0.16, 0.4, 0, 6.283); ctx.fill(); ctx.globalAlpha = 1;
+    var pecY = topY + R * 0.32, pecR = R * 0.34;
+    ctx.fillStyle = pal.skin; ctx.beginPath(); ctx.ellipse(-R * 0.32, pecY, pecR, pecR * 0.78, 0, 0, 6.283); ctx.ellipse(R * 0.32, pecY, pecR, pecR * 0.78, 0, 0, 6.283); ctx.fill();
+    ctx.fillStyle = pal.skinLight; ctx.globalAlpha = 0.5; ctx.beginPath();
+    ctx.ellipse(-R * 0.34, pecY - R * 0.08, pecR * 0.7, pecR * 0.4, 0, 0, 6.283); ctx.ellipse(R * 0.34, pecY - R * 0.08, pecR * 0.7, pecR * 0.4, 0, 0, 6.283); ctx.fill(); ctx.globalAlpha = 1;
+    ctx.strokeStyle = pal.skinShade; ctx.lineWidth = R * 0.05; ctx.lineCap = 'round'; ctx.beginPath();
+    ctx.moveTo(0, pecY - R * 0.12); ctx.lineTo(0, pecY + R * 0.28);
+    ctx.moveTo(-R * 0.6, pecY + R * 0.2); ctx.quadraticCurveTo(-R * 0.32, pecY + R * 0.3, -R * 0.04, pecY + R * 0.22);
+    ctx.moveTo(R * 0.6, pecY + R * 0.2); ctx.quadraticCurveTo(R * 0.32, pecY + R * 0.3, R * 0.04, pecY + R * 0.22); ctx.stroke();
+    var absTop = pecY + R * 0.34, absBot = botY - R * 0.12; ctx.lineWidth = R * 0.04; ctx.beginPath();
+    ctx.moveTo(0, absTop); ctx.lineTo(0, absBot);
+    ctx.moveTo(-R * 0.26, absTop + R * 0.16); ctx.lineTo(R * 0.26, absTop + R * 0.16);
+    ctx.moveTo(-R * 0.28, absTop + R * 0.36); ctx.lineTo(R * 0.28, absTop + R * 0.36); ctx.stroke();
+    ctx.fillStyle = pal.skinLight; ctx.globalAlpha = 0.32;
+    for (var ax = -1; ax <= 1; ax += 2) { ctx.beginPath(); ctx.ellipse(ax * R * 0.13, absTop + R * 0.07, R * 0.1, R * 0.07, 0, 0, 6.283); ctx.ellipse(ax * R * 0.14, absTop + R * 0.26, R * 0.1, R * 0.08, 0, 0, 6.283); ctx.fill(); }
+    ctx.globalAlpha = 1;
+    var beltY = botY - R * 0.06; ctx.fillStyle = pal.belt; ctx.beginPath();
+    ctx.moveTo(-waistW * 1.02, beltY - R * 0.14); ctx.quadraticCurveTo(0, beltY - R * 0.02, waistW * 1.02, beltY - R * 0.14);
+    ctx.quadraticCurveTo(waistW * 1.06, beltY + R * 0.14, waistW * 0.9, beltY + R * 0.16); ctx.quadraticCurveTo(0, beltY + R * 0.24, -waistW * 0.9, beltY + R * 0.16);
+    ctx.quadraticCurveTo(-waistW * 1.06, beltY + R * 0.14, -waistW * 1.02, beltY - R * 0.14); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = pal.beltShade; ctx.fillRect(-R * 0.04, beltY - R * 0.02, R * 0.08, R * 0.32);
+    for (var s = -2; s <= 2; s++) { ctx.fillRect(s * R * 0.13 - R * 0.018, beltY + R * 0.04, R * 0.036, R * 0.22); }
+    ctx.fillStyle = pal.skin; ctx.beginPath();
+    ctx.moveTo(-R * 0.26, topY - R * 0.04); ctx.lineTo(-R * 0.24, topY - R * 0.3); ctx.lineTo(R * 0.24, topY - R * 0.3); ctx.lineTo(R * 0.26, topY - R * 0.04); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = pal.skinShade; ctx.lineWidth = R * 0.035; ctx.beginPath();
+    ctx.moveTo(-R * 0.12, topY - R * 0.06); ctx.lineTo(-R * 0.18, topY - R * 0.26); ctx.moveTo(R * 0.12, topY - R * 0.06); ctx.lineTo(R * 0.18, topY - R * 0.26); ctx.stroke();
+    var hcy = topY - R * 0.58, hr = R * 0.42;
+    var hg = ctx.createRadialGradient(-hr * 0.3, hcy - hr * 0.3, hr * 0.2, 0, hcy, hr * 1.3);
+    hg.addColorStop(0, pal.skinLight); hg.addColorStop(0.7, pal.skin); hg.addColorStop(1, pal.skinShade);
+    ctx.fillStyle = hg; ctx.beginPath(); ctx.arc(0, hcy, hr, 0, 6.283); ctx.fill();
+    ctx.fillStyle = pal.hair; ctx.beginPath(); ctx.arc(0, hcy - hr * 0.92, hr * 0.34, 0, 6.283); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(-hr * 0.5, hcy - hr * 0.5); ctx.quadraticCurveTo(0, hcy - hr * 1.0, hr * 0.5, hcy - hr * 0.5); ctx.quadraticCurveTo(hr * 0.14, hcy - hr * 0.78, -hr * 0.14, hcy - hr * 0.78); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = pal.hair; ctx.lineWidth = hr * 0.16; ctx.lineCap = 'round'; ctx.beginPath();
+    ctx.moveTo(-hr * 0.62, hcy - hr * 0.02); ctx.lineTo(-hr * 0.18, hcy + hr * 0.12); ctx.moveTo(hr * 0.62, hcy - hr * 0.02); ctx.lineTo(hr * 0.18, hcy + hr * 0.12); ctx.stroke();
+    ctx.fillStyle = "#241a12"; ctx.beginPath();
+    ctx.ellipse(-hr * 0.38, hcy + hr * 0.26, hr * 0.13, hr * 0.16, 0, 0, 6.283); ctx.ellipse(hr * 0.38, hcy + hr * 0.26, hr * 0.13, hr * 0.16, 0, 0, 6.283); ctx.fill();
+    ctx.fillStyle = pal.accent; ctx.beginPath();
+    ctx.moveTo(-hr * 0.36, hcy + hr * 0.6); ctx.quadraticCurveTo(0, hcy + hr * 0.5, hr * 0.36, hcy + hr * 0.6); ctx.quadraticCurveTo(0, hcy + hr * 0.92, -hr * 0.36, hcy + hr * 0.6); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = "#fff"; ctx.fillRect(-hr * 0.34, hcy + hr * 0.58, hr * 0.68, hr * 0.1);
+    ctx.strokeStyle = pal.skinShade; ctx.lineWidth = hr * 0.04; ctx.beginPath();
+    for (var tx = -2; tx <= 2; tx++) { ctx.moveTo(tx * hr * 0.13, hcy + hr * 0.58); ctx.lineTo(tx * hr * 0.13, hcy + hr * 0.68); } ctx.stroke();
+    ctx.fillStyle = pal.accent; ctx.globalAlpha = 0.4; ctx.beginPath();
+    ctx.ellipse(-hr * 0.62, hcy + hr * 0.42, hr * 0.16, hr * 0.1, 0, 0, 6.283); ctx.ellipse(hr * 0.62, hcy + hr * 0.42, hr * 0.16, hr * 0.1, 0, 0, 6.283); ctx.fill(); ctx.globalAlpha = 1;
+    ctx.restore();
+  }
+
+  function drawYokozuna(ctx, r, pal, t) {
+    var br = 1 + 0.018 * Math.sin(t * 0.05);
+    var R = Math.max(8, r);
+    ctx.save(); ctx.lineJoin = "round"; ctx.lineCap = "round";
+    var bw = R * 0.96, bh = R * (0.99 * br);
+    var bg = ctx.createRadialGradient(-bw * 0.3, -bh * 0.35, R * 0.15, 0, 0, R * 1.05);
+    bg.addColorStop(0, pal.skinLight); bg.addColorStop(0.55, pal.skin); bg.addColorStop(1, pal.skinShade);
+    ctx.fillStyle = bg; ctx.beginPath(); ctx.moveTo(0, -bh);
+    ctx.bezierCurveTo(bw * 1.18, -bh * 0.78, bw * 1.08, bh * 0.55, bw * 0.42, bh * 0.95);
+    ctx.bezierCurveTo(bw * 0.18, bh * 1.04, -bw * 0.18, bh * 1.04, -bw * 0.42, bh * 0.95);
+    ctx.bezierCurveTo(-bw * 1.08, bh * 0.55, -bw * 1.18, -bh * 0.78, 0, -bh); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = pal.skinShade; ctx.globalAlpha = 0.28;
+    ctx.beginPath(); ctx.ellipse(0, bh * 0.42, bw * 0.34, bh * 0.30, 0, 0, 6.283); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(-bw * 0.34, -bh * 0.02, bw * 0.20, bh * 0.16, 0.3, 0, 6.283); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(bw * 0.34, -bh * 0.02, bw * 0.20, bh * 0.16, -0.3, 0, 6.283); ctx.fill(); ctx.globalAlpha = 1;
+    ctx.fillStyle = pal.beltShade; ctx.beginPath();
+    ctx.moveTo(-bw * 0.92, bh * 0.50); ctx.quadraticCurveTo(0, bh * 0.70, bw * 0.92, bh * 0.50); ctx.lineTo(bw * 0.78, bh * 0.86); ctx.quadraticCurveTo(0, bh * 1.02, -bw * 0.78, bh * 0.86); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = "#f3efe6"; ctx.lineWidth = R * 0.17; ctx.beginPath();
+    ctx.moveTo(-bw * 0.94, bh * 0.40); ctx.quadraticCurveTo(0, bh * 0.60, bw * 0.94, bh * 0.40); ctx.stroke();
+    ctx.strokeStyle = "#cfc7b6"; ctx.lineWidth = R * 0.04;
+    for (var i = -3; i <= 3; i++) { var rx = i * bw * 0.27; ctx.beginPath(); ctx.moveTo(rx - R * 0.05, bh * 0.40); ctx.lineTo(rx + R * 0.06, bh * 0.52); ctx.stroke(); }
+    ctx.fillStyle = pal.accent; ctx.beginPath(); ctx.ellipse(0, bh * 0.50, R * 0.10, R * 0.085, 0, 0, 6.283); ctx.fill();
+    ctx.fillStyle = "#fbfaf5";
+    for (var s = -1; s <= 1; s++) {
+      var sx = s * bw * 0.22; ctx.beginPath();
+      ctx.moveTo(sx - R * 0.07, bh * 0.50); ctx.lineTo(sx + R * 0.02, bh * 0.62); ctx.lineTo(sx - R * 0.05, bh * 0.66);
+      ctx.lineTo(sx + R * 0.05, bh * 0.80); ctx.lineTo(sx - R * 0.02, bh * 0.84); ctx.lineTo(sx + R * 0.06, bh * 0.96); ctx.lineTo(sx + R * 0.13, bh * 0.48); ctx.closePath(); ctx.fill();
+    }
+    ctx.fillStyle = pal.hair; ctx.beginPath(); ctx.ellipse(0, -bh * 0.94, bw * 0.30, bh * 0.16, 0, 0, 6.283); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(-bw * 0.30, -bh * 1.00); ctx.quadraticCurveTo(0, -bh * 1.42, bw * 0.30, -bh * 1.00); ctx.quadraticCurveTo(bw * 0.12, -bh * 1.06, 0, -bh * 1.04); ctx.quadraticCurveTo(-bw * 0.12, -bh * 1.06, -bw * 0.30, -bh * 1.00); ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(-bw * 0.62, -bh * 0.56); ctx.quadraticCurveTo(-bw * 0.50, -bh * 0.88, -bw * 0.14, -bh * 0.86); ctx.quadraticCurveTo(0, -bh * 0.80, bw * 0.14, -bh * 0.86); ctx.quadraticCurveTo(bw * 0.50, -bh * 0.88, bw * 0.62, -bh * 0.56); ctx.quadraticCurveTo(bw * 0.30, -bh * 0.70, 0, -bh * 0.68); ctx.quadraticCurveTo(-bw * 0.30, -bh * 0.70, -bw * 0.62, -bh * 0.56); ctx.closePath(); ctx.fill();
+    var ey = -bh * 0.42, ex = bw * 0.26;
+    ctx.strokeStyle = pal.hair; ctx.lineWidth = R * 0.06; ctx.beginPath();
+    ctx.moveTo(-ex - bw * 0.13, ey - bh * 0.10); ctx.lineTo(-ex + bw * 0.10, ey - bh * 0.12); ctx.moveTo(ex - bw * 0.10, ey - bh * 0.12); ctx.lineTo(ex + bw * 0.13, ey - bh * 0.10); ctx.stroke();
+    ctx.fillStyle = "#23201c";
+    ctx.beginPath(); ctx.ellipse(-ex, ey, R * 0.062, R * 0.072, 0, 0, 6.283); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(ex, ey, R * 0.062, R * 0.072, 0, 0, 6.283); ctx.fill();
+    ctx.fillStyle = "#fff"; ctx.globalAlpha = 0.85;
+    ctx.beginPath(); ctx.arc(-ex + R * 0.02, ey - R * 0.02, R * 0.022, 0, 6.283); ctx.fill();
+    ctx.beginPath(); ctx.arc(ex + R * 0.02, ey - R * 0.02, R * 0.022, 0, 6.283); ctx.fill(); ctx.globalAlpha = 1;
+    ctx.fillStyle = pal.accent; ctx.globalAlpha = 0.30;
+    ctx.beginPath(); ctx.arc(-ex - bw * 0.12, ey + bh * 0.14, R * 0.10, 0, 6.283); ctx.fill();
+    ctx.beginPath(); ctx.arc(ex + bw * 0.12, ey + bh * 0.14, R * 0.10, 0, 6.283); ctx.fill(); ctx.globalAlpha = 1;
+    ctx.strokeStyle = pal.accent; ctx.lineWidth = R * 0.05; ctx.beginPath();
+    ctx.moveTo(-bw * 0.16, ey + bh * 0.28); ctx.quadraticCurveTo(0, ey + bh * 0.34, bw * 0.16, ey + bh * 0.28); ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawGarbage(ctx, r, pal, t) {
+    var R = Math.max(8, r);
+    ctx.save(); ctx.lineCap = "round";
+    var g = ctx.createRadialGradient(-R * 0.3, -R * 0.3, R * 0.1, 0, 0, R);
+    g.addColorStop(0, "#9aa0a6"); g.addColorStop(0.6, "#6e747c"); g.addColorStop(1, "#474c52");
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, R * 0.96, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = "rgba(40,44,48,.7)"; ctx.lineWidth = R * 0.05; ctx.beginPath();
+    ctx.moveTo(-R * 0.5, -R * 0.2); ctx.lineTo(-R * 0.1, R * 0.05); ctx.lineTo(-R * 0.25, R * 0.4);
+    ctx.moveTo(R * 0.55, -R * 0.1); ctx.lineTo(R * 0.2, R * 0.15); ctx.stroke();
+    ctx.fillStyle = "#3a3f45"; ctx.beginPath(); ctx.ellipse(0, R * 0.5, R * 0.82, R * 0.2, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = "#23262a"; ctx.lineWidth = R * 0.06; ctx.beginPath();
+    ctx.moveTo(-R * 0.34, -R * 0.12); ctx.lineTo(-R * 0.16, R * 0.04); ctx.moveTo(-R * 0.16, -R * 0.12); ctx.lineTo(-R * 0.34, R * 0.04);
+    ctx.moveTo(R * 0.16, -R * 0.12); ctx.lineTo(R * 0.34, R * 0.04); ctx.moveTo(R * 0.34, -R * 0.12); ctx.lineTo(R * 0.16, R * 0.04); ctx.stroke();
+    ctx.beginPath(); ctx.arc(0, R * 0.34, R * 0.15, 1.15 * Math.PI, 1.85 * Math.PI); ctx.stroke();
+    ctx.fillStyle = "#23262a"; ctx.beginPath(); ctx.arc(0, -R * 0.86, R * 0.12, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
+
+  const DRAW = { anko: drawAnko, soppu: drawSoppu, power: drawPower, yokozuna: drawYokozuna, garbage: drawGarbage };
+  function drawWrestler(c, b, t) {
+    let s = 1;
+    if (b.spawnT > 0) s = 1 + Math.sin((b.spawnT / 12) * Math.PI) * 0.18;
+    c.save(); c.translate(b.x, b.y); if (s !== 1) c.scale(s, s);
+    (DRAW[b.form] || drawAnko)(c, b.r, b.pal, t + b.phase);
+    c.restore();
+  }
+
+  // ============================================================
+  //  土俵（Board）
+  // ============================================================
+  let tick = 0, GRAV = 0.45;
+  let projectiles = [];
+
+  function roundRect(c, x, y, w, h, r) {
+    c.beginPath();
+    c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r);
+    c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath();
+  }
+
+  class Board {
+    constructor(x, isAI, color) {
+      this.x = x; this.y = 0; this.w = BW; this.h = BH; this.isAI = isAI; this.color = color;
+      this.bodies = []; this.particles = []; this.floaters = [];
+      this.shake = 0; this.quakeTimer = 0; this.gravMult = 1; this.gravTimer = 0;
+      this.overTimer = 0; this.dead = false; this.score = 0; this.cooldown = 0;
+      this.shoveSign = 1; this.flash = null; this.aiTimer = 30; this.combo = 0; this.lastMerge = -999; this.idSeq = 1;
+      this.dropX = this.w / 2;
+      this.current = this.randPiece(); this.next = this.randPiece();
+    }
+    randPiece() { return { rank: Math.floor(Math.random() * SPAWNABLE), form: FORMS[Math.floor(Math.random() * FORMS.length)] }; }
+
+    makeBody(x, y, rank, form, opts) {
+      const o = opts || {};
+      return {
+        id: this.idSeq++, x, y, vx: 0, vy: o.vy != null ? o.vy : 1 * S, rank, form,
+        r: o.r != null ? o.r : radiusForRank(rank), pal: o.pal || paletteForRank(rank),
+        garbage: !!o.garbage, merged: false, spawnT: o.spawnT || 0, sleep: 0, phase: Math.floor(rnd(0, 200)),
+      };
+    }
+
+    drop() {
+      if (this.dead || this.cooldown > 0) return;
+      const rank = this.current.rank, form = this.current.form, r = radiusForRank(rank);
+      const x = clamp(this.dropX, r + 2, this.w - r - 2);
+      this.bodies.push(this.makeBody(x, r + 6, rank, form));
+      this.cooldown = DROP_CD;
+      this.current = this.next; this.next = this.randPiece();
+      if (!this.isAI) sfx("drop");
+    }
+
+    // ---- 攻撃を受ける ----
+    receiveAttack(form, rank) {
+      this.flash = { t: 26, color: ATK_COLOR[form] };
+      this.floaters.push({ x: this.w / 2, y: this.h * 0.48, t: 64, vy: -0.35, text: "▼" + ATK_NAME[form] + "!", size: Math.max(13, this.w * 0.085), color: ATK_COLOR[form] });
+      if (form === "anko") {
+        this.addGarbage(Math.min(B.anko.max, Math.round(B.anko.base + B.anko.perRank * rank)));
+      } else if (form === "soppu") {
+        this.gravMult = B.soppu.mult; this.gravTimer = Math.max(this.gravTimer, B.soppu.baseDur + B.soppu.perDur * rank);
+      } else if (form === "power") {
+        this.shove(B.power.base + B.power.perRank * rank);
+      } else {
+        this.quakeTimer = Math.max(this.quakeTimer, B.yokozuna.quake); this.shake = Math.max(this.shake, 16 * S);
+        this.jolt(B.yokozuna.jolt); this.addGarbage(B.yokozuna.garbage); sfx("boom");
+      }
+      if (!this.isAI || true) sfx("hit");
+    }
+    addGarbage(n) {
+      const r = radiusForRank(2);
+      for (let i = 0; i < n; i++) {
+        this.bodies.push(this.makeBody(rnd(r + 2, this.w - r - 2), -r - rnd(0, 40 * S), 2, "garbage", { r, garbage: true, pal: GREY_PAL, vy: 1 * S }));
+      }
+    }
+    shove(imp) {
+      this.shoveSign *= -1;
+      const v = imp * S;
+      for (const b of this.bodies) {
+        const extra = b.y < this.h * 0.5 ? 1.15 : 1;
+        b.vx += this.shoveSign * v * extra; b.vy -= 0.5 * S; b.sleep = 0;
+      }
+      this.shake = Math.max(this.shake, 7 * S);
+    }
+    jolt(v) {
+      for (const b of this.bodies) { b.vy -= v * S; b.vx += rnd(-1.4, 1.4) * S; b.sleep = 0; }
+    }
+    // 横綱どうしの合体：これ以上の出世はなく大爆発。周囲を吹き飛ばし、最強の雷電を相手へ。
+    bigBang(mx, my) {
+      this.combo = (tick - this.lastMerge < 30) ? this.combo + 1 : 1; this.lastMerge = tick;
+      const gain = Math.round(2000 * (1 + 0.5 * (this.combo - 1)));
+      this.score += gain;
+      this.floaters.push({ x: this.w / 2, y: this.h * 0.4, t: 80, vy: -0.3, text: "横綱 大爆発!!", size: Math.max(16, this.w * 0.1), color: "#ffdf4d" });
+      this.floaters.push({ x: mx, y: my, t: 46, vy: -0.6, text: "+" + gain, size: Math.max(14, 18 * S), color: "#ffdf4d" });
+      this.burst(mx, my, "#fff2b0", 70, 10); this.burst(mx, my, "#ff6a2a", 60, 8);
+      this.shake = Math.max(this.shake, 26 * S);
+      const R = 130 * S;
+      for (const b of this.bodies) {
+        if (b.merged) continue;
+        const dx = b.x - mx, dy = b.y - my, d = Math.hypot(dx, dy) || 1;
+        if (d < R) { const f = (1 - d / R) * 22 * S; b.vx += dx / d * f; b.vy += dy / d * f - 3 * S; b.sleep = 0; }
+      }
+      if (this.opponent && !this.opponent.dead) {
+        this.opponent.receiveAttack("yokozuna", NUM_RANKS - 1);
+        projectiles.push({ x: this.x + mx, y: this.y + my, tx: this.opponent.x + this.opponent.w / 2, ty: this.opponent.y + this.opponent.h * 0.45, t: 0, dur: 26, color: ATK_COLOR.yokozuna, form: "yokozuna" });
+      }
+      sfx("boom");
+    }
+    burst(x, y, color, count, spd) {
+      for (let i = 0; i < count; i++) {
+        const a = rnd(0, Math.PI * 2), s = rnd(spd * 0.3, spd) * S;
+        this.particles.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 1 * S, life: rnd(20, 40), max: 40, color, r: rnd(2, 5) * S });
+      }
+    }
+
+    // ---- 合体 ----
+    merge(a, b) {
+      a.merged = b.merged = true;
+      const rank = a.rank;
+      const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+      if (rank >= NUM_RANKS - 1) { this.bigBang(mx, my); return; } // 横綱どうし＝大爆発（最上位）
+      const newRank = rank + 1;
+      let form;
+      if (newRank >= NUM_RANKS - 1) form = "yokozuna";
+      else if (a.form === b.form) form = a.form;
+      else if (a.form === "power" || b.form === "power") form = "power";
+      else if (a.form === "anko" || b.form === "anko") form = "anko";
+      else form = "soppu";
+
+      const nb = this.makeBody(mx, my, newRank, form, { vy: -2 * S, spawnT: 12 });
+      this.bodies.push(nb);
+
+      // スコア（コンボ）
+      this.combo = (tick - this.lastMerge < 30) ? this.combo + 1 : 1;
+      this.lastMerge = tick;
+      const gain = Math.round(Math.pow(2, newRank) * (1 + 0.5 * (this.combo - 1)));
+      this.score += gain;
+      this.floaters.push({ x: mx, y: my, t: 40, vy: -0.6, text: "+" + gain, size: Math.max(11, 11 * S + newRank), color: "#fff" });
+
+      this.burst(mx, my, paletteForRank(newRank).belt, 12 + newRank, 3);
+      this.shake = Math.min(this.shake + 3 * S, 14 * S);
+
+      // 相手へ攻撃
+      const atkForm = (form === "yokozuna") ? "yokozuna" : form;
+      if (this.opponent && !this.opponent.dead) {
+        this.opponent.receiveAttack(atkForm, newRank);
+        projectiles.push({
+          x: this.x + mx, y: this.y + my,
+          tx: this.opponent.x + this.opponent.w / 2, ty: this.opponent.y + this.opponent.h * 0.45,
+          t: 0, dur: 26, color: ATK_COLOR[atkForm], form: atkForm,
+        });
+      }
+      if (form === "yokozuna") {
+        this.burst(mx, my, "#fff2b0", 50, 8); this.burst(mx, my, "#ff7a2a", 40, 6);
+        this.shake = Math.max(this.shake, 18 * S);
+        this.floaters.push({ x: this.w / 2, y: this.h * 0.4, t: 70, vy: -0.3, text: "横綱誕生!!", size: Math.max(16, this.w * 0.1), color: "#ffdf4d" });
+        sfx("yokozuna");
+      } else {
+        sfx("merge", newRank);
+      }
+    }
+
+    update() {
+      if (this.dead) return;
+      if (this.cooldown > 0) this.cooldown--;
+      if (this.gravTimer > 0) { this.gravTimer--; if (this.gravTimer === 0) this.gravMult = 1; }
+      if (this.quakeTimer > 0) { this.quakeTimer--; this.shake = Math.max(this.shake, 5 * S); }
+
+      const g = GRAV * this.gravMult * S;
+      for (const b of this.bodies) {
+        if (b.merged) continue;
+        b.vy += g; b.vx *= 0.99; b.x += b.vx; b.y += b.vy;
+        if (b.spawnT > 0) b.spawnT--;
+        if (b.x - b.r < 0) { b.x = b.r; b.vx = -b.vx * 0.2; }
+        if (b.x + b.r > this.w) { b.x = this.w - b.r; b.vx = -b.vx * 0.2; }
+        if (b.y + b.r > this.h) { b.y = this.h - b.r; b.vy = -b.vy * 0.2; b.vx *= 0.92; }
+        if (Math.abs(b.vx) < 0.4 * S && Math.abs(b.vy) < 0.6 * S) b.sleep++; else b.sleep = 0;
+      }
+
+      for (let it = 0; it < 5; it++) {
+        for (let i = 0; i < this.bodies.length; i++) {
+          const a = this.bodies[i]; if (a.merged) continue;
+          for (let j = i + 1; j < this.bodies.length; j++) {
+            const b = this.bodies[j]; if (b.merged) continue;
+            const dx = b.x - a.x, dy = b.y - a.y; let d = Math.hypot(dx, dy); const min = a.r + b.r;
+            if (d < min && d > 0) {
+              if (!a.garbage && !b.garbage && a.rank === b.rank && d < min * 0.9) { this.merge(a, b); break; }
+              const ov = (min - d) / 2, nx = dx / d, ny = dy / d;
+              a.x -= nx * ov; a.y -= ny * ov; b.x += nx * ov; b.y += ny * ov;
+              const dvx = b.vx - a.vx, dvy = b.vy - a.vy, p = dvx * nx + dvy * ny;
+              if (p < 0) { const imp = p * 1.2 / 2; a.vx += nx * imp; a.vy += ny * imp; b.vx -= nx * imp; b.vy -= ny * imp; }
+            }
+          }
+        }
+      }
+      if (this.bodies.some(b => b.merged)) this.bodies = this.bodies.filter(b => !b.merged);
+
+      for (const p of this.particles) { p.vy += 0.18 * S; p.x += p.vx; p.y += p.vy; p.life--; }
+      this.particles = this.particles.filter(p => p.life > 0);
+      for (const f of this.floaters) { f.y += (f.vy || -0.6); f.t--; }
+      this.floaters = this.floaters.filter(f => f.t > 0);
+      if (this.shake > 0.3) this.shake *= 0.86; else this.shake = 0;
+      if (this.flash) { this.flash.t--; if (this.flash.t <= 0) this.flash = null; }
+
+      // 土俵際判定
+      let danger = false;
+      for (const b of this.bodies) {
+        if (b.spawnT === 0 && b.sleep > 8 && b.y - b.r < DEATHY && Math.abs(b.vy) < 1 * S) { danger = true; break; }
+      }
+      if (danger) { this.overTimer++; if (this.overTimer > B.grace) this.dead = true; }
+      else this.overTimer = Math.max(0, this.overTimer - 3);
+    }
+
+    // ---- AI 思考 ----
+    aiThink() {
+      if (this.dead || this.cooldown > 0) return;
+      if (this.aiTimer > 0) { this.aiTimer--; return; }
+      const cur = this.current, r = radiusForRank(cur.rank);
+      let best = null, second = null;
+      for (let x = r + 2; x <= this.w - r - 2; x += r * 0.7) {
+        let surface = this.h, top = null;
+        for (const b of this.bodies) {
+          if (Math.abs(b.x - x) < (r + b.r) * 0.9) {
+            const tEdge = b.y - b.r;
+            if (tEdge < surface) { surface = tEdge; top = b; }
+          }
+        }
+        const landY = surface - r, height = this.h - landY;
+        let sc = -AI_HEIGHT_PEN * (height / this.h);
+        if (top && !top.garbage && top.rank === cur.rank) { sc += AI_MERGE_BONUS; if (top.form === cur.form) sc += AI_FORM_BONUS; }
+        sc += rnd(-1, 1) * AI.rand;
+        const cand = { x, sc };
+        if (!best || sc > best.sc) { second = best; best = cand; }
+        else if (!second || sc > second.sc) second = cand;
+      }
+      let pick = best;
+      if (second && Math.random() < 0.12) pick = second;
+      if (pick) { this.dropX = pick.x; this.drop(); this.aiTimer = AI.interval + Math.floor(rnd(-6, 10)); }
+    }
+
+    render(c) {
+      let sx = 0, sy = 0;
+      if (this.shake > 0) { sx = rnd(-this.shake, this.shake); sy = rnd(-this.shake, this.shake); }
+      c.save(); c.translate(this.x + sx, this.y + sy);
+      c.save(); roundRect(c, 0, 0, this.w, this.h, 12); c.clip();
+
+      // 背景（土俵）
+      const bgc = this.isAI ? "#2a1d14" : "#241c12";
+      const bgg = c.createLinearGradient(0, 0, 0, this.h);
+      bgg.addColorStop(0, this.isAI ? "#33241a" : "#2e2417"); bgg.addColorStop(1, "#1a130c");
+      c.fillStyle = bgg; c.fillRect(0, 0, this.w, this.h);
+      c.fillStyle = "rgba(255,220,160,.05)";
+      for (let yy = this.h - 8; yy > this.h - 70 * S; yy -= 10) c.fillRect(0, yy, this.w, 2);
+
+      // 攻撃フラッシュ
+      if (this.flash) { c.globalAlpha = (this.flash.t / 26) * 0.35; c.fillStyle = this.flash.color; c.fillRect(0, 0, this.w, this.h); c.globalAlpha = 1; }
+
+      // 土俵際ライン
+      const dz = this.overTimer > 0 ? Math.min(this.overTimer / B.grace, 1) : 0;
+      c.strokeStyle = `rgba(255,80,60,${0.22 + dz * 0.65})`; c.lineWidth = 2 + dz * 2; c.setLineDash([8, 8]);
+      c.beginPath(); c.moveTo(0, DEATHY); c.lineTo(this.w, DEATHY); c.stroke(); c.setLineDash([]);
+
+      for (const b of this.bodies) drawWrestler(c, b, tick);
+
+      for (const p of this.particles) { c.globalAlpha = Math.max(0, p.life / p.max); c.fillStyle = p.color; c.beginPath(); c.arc(p.x, p.y, p.r, 0, Math.PI * 2); c.fill(); }
+      c.globalAlpha = 1;
+
+      // 操作中の力士（プレビュー）
+      if (!this.dead && this.cooldown < DROP_CD * 0.55) {
+        const r = radiusForRank(this.current.rank), x = clamp(this.dropX, r + 2, this.w - r - 2);
+        c.globalAlpha = 0.18; c.strokeStyle = "#fff"; c.setLineDash([4, 6]);
+        c.beginPath(); c.moveTo(x, r + 6); c.lineTo(x, this.h); c.stroke(); c.setLineDash([]); c.globalAlpha = 0.9;
+        drawWrestler(c, { x, y: r + 6, r, form: this.current.form, pal: paletteForRank(this.current.rank), spawnT: 0, phase: 0 }, tick);
+        c.globalAlpha = 1;
+      }
+
+      for (const f of this.floaters) {
+        c.globalAlpha = Math.min(1, f.t / 18); c.fillStyle = f.color;
+        c.font = `900 ${f.size}px "Hiragino Maru Gothic ProN", sans-serif`; c.textAlign = "center";
+        c.lineWidth = 3; c.strokeStyle = "rgba(0,0,0,.55)"; c.strokeText(f.text, f.x, f.y); c.fillText(f.text, f.x, f.y);
+      }
+      c.globalAlpha = 1; c.textAlign = "left";
+
+      c.restore(); // unclip
+
+      // 枠
+      c.lineWidth = 3; c.strokeStyle = this.flash ? this.flash.color : this.color;
+      roundRect(c, 0, 0, this.w, this.h, 12); c.stroke();
+      c.restore();
+    }
+  }
+
+  // ============================================================
+  //  効果音
+  // ============================================================
+  let actx = null;
+  function sfx(type, n = 0) {
+    try {
+      if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)();
+      const t = actx.currentTime, o = actx.createOscillator(), g = actx.createGain();
+      o.connect(g); g.connect(actx.destination);
+      if (type === "drop") { o.type = "sine"; o.frequency.setValueAtTime(200, t); g.gain.setValueAtTime(0.05, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.1); o.start(t); o.stop(t + 0.1); }
+      else if (type === "merge") { o.type = "triangle"; o.frequency.setValueAtTime(280 + n * 55, t); o.frequency.exponentialRampToValueAtTime(560 + n * 70, t + 0.1); g.gain.setValueAtTime(0.08, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.16); o.start(t); o.stop(t + 0.16); }
+      else if (type === "hit") { o.type = "square"; o.frequency.setValueAtTime(160, t); o.frequency.exponentialRampToValueAtTime(80, t + 0.12); g.gain.setValueAtTime(0.05, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.12); o.start(t); o.stop(t + 0.12); }
+      else if (type === "boom" || type === "yokozuna") {
+        const buf = actx.createBuffer(1, actx.sampleRate * 0.5, actx.sampleRate), data = buf.getChannelData(0);
+        for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / data.length, 2);
+        const src = actx.createBufferSource(); src.buffer = buf; const bg = actx.createGain();
+        bg.gain.setValueAtTime(0.45, t); bg.gain.exponentialRampToValueAtTime(0.001, t + 0.5); src.connect(bg); bg.connect(actx.destination); src.start(t);
+        o.type = "sawtooth"; o.frequency.setValueAtTime(130, t); o.frequency.exponentialRampToValueAtTime(40, t + 0.4); g.gain.setValueAtTime(0.16, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.4); o.start(t); o.stop(t + 0.4);
+      }
+      else if (type === "win" || type === "lose") { o.type = "sawtooth"; const up = type === "win"; o.frequency.setValueAtTime(up ? 200 : 400, t); o.frequency.exponentialRampToValueAtTime(up ? 600 : 90, t + 0.5); g.gain.setValueAtTime(0.12, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.6); o.start(t); o.stop(t + 0.6); }
+    } catch (e) {}
+  }
+
+  // ============================================================
+  //  ゲーム制御
+  // ============================================================
+  let you, com, AI = AI_CFG.normal, running = false, startTimer = 0, difficulty = "normal";
+  let wins = Number(localStorage.getItem("baku_w") || 0), losses = Number(localStorage.getItem("baku_l") || 0);
+
+  const $scoreYou = document.getElementById("scoreYou");
+  const $scoreCom = document.getElementById("scoreCom");
+  const $nextYou = document.getElementById("nextYou");
+  const $nextCom = document.getElementById("nextCom");
+  const $record = document.getElementById("record");
+  const $ov = document.getElementById("overlay");
+  const $ovTitle = document.getElementById("ovTitle");
+  const $ovMsg = document.getElementById("ovMsg");
+
+  function nextLabel(p) { return "つぎ: " + RANK_NAMES[p.current.rank] + "(" + FORM_NAMES[p.current.form] + ")"; }
+
+  function newGame() {
+    AI = AI_CFG[difficulty];
+    you = new Board(0, false, "#4a90d9");
+    com = new Board(BW + GAP, true, "#d9534f");
+    you.opponent = com; com.opponent = you;
+    projectiles = [];
+    running = true; startTimer = 70;
+    $ov.classList.remove("show");
+    $record.textContent = wins + "勝 " + losses + "敗";
+  }
+
+  function endGame(playerWon) {
+    running = false;
+    if (playerWon) { wins++; localStorage.setItem("baku_w", wins); $ovTitle.textContent = "かち！"; $ovTitle.style.color = "#ffd24d"; sfx("win"); }
+    else { losses++; localStorage.setItem("baku_l", losses); $ovTitle.textContent = "まけ…"; $ovTitle.style.color = "#7fa9d9"; sfx("lose"); }
+    $ovMsg.textContent = `あなた ${you.score.toLocaleString()}　-　COM ${com.score.toLocaleString()}　（通算 ${wins}勝 ${losses}敗）`;
+    $record.textContent = wins + "勝 " + losses + "敗";
+    $ov.classList.add("show");
+  }
+
+  // ---- 攻撃エフェクト（盤間を飛ぶ） ----
+  function drawProjectiles(c) {
+    for (const p of projectiles) p.t++;
+    projectiles = projectiles.filter(p => p.t <= p.dur);
+    for (const p of projectiles) {
+      const k = p.t / p.dur, x = p.x + (p.tx - p.x) * k, y = p.y + (p.ty - p.y) * k - Math.sin(k * Math.PI) * 30 * S;
+      c.globalAlpha = 1 - k * 0.3; c.fillStyle = p.color;
+      c.beginPath(); c.arc(x, y, (5 + (1 - k) * 6) * S, 0, Math.PI * 2); c.fill();
+      c.globalAlpha = (1 - k) * 0.5;
+      c.beginPath(); c.arc(p.x + (p.tx - p.x) * Math.max(0, k - 0.12), y, 3 * S, 0, Math.PI * 2); c.fill();
+    }
+    c.globalAlpha = 1;
+  }
+
+  function drawVS(c) {
+    const cx = BW + GAP / 2;
+    c.strokeStyle = "rgba(255,255,255,.12)"; c.lineWidth = 1; c.setLineDash([5, 7]);
+    c.beginPath(); c.moveTo(cx, 10); c.lineTo(cx, CH - 10); c.stroke(); c.setLineDash([]);
+  }
+
+  function drawBanner(c) {
+    if (startTimer <= 0) return;
+    const k = startTimer > 40 ? 1 : startTimer / 40;
+    c.globalAlpha = k; c.textAlign = "center";
+    c.fillStyle = "#ffcf4d"; c.font = `900 ${34 * S + 14}px "Hiragino Maru Gothic ProN", sans-serif`;
+    c.lineWidth = 5; c.strokeStyle = "rgba(0,0,0,.6)";
+    const msg = startTimer > 45 ? "はっけよい…" : "のこった！";
+    c.strokeText(msg, CW / 2, CH * 0.42); c.fillText(msg, CW / 2, CH * 0.42);
+    c.globalAlpha = 1; c.textAlign = "left";
+  }
+
+  function frame() {
+    tick++;
+    if (running) {
+      if (startTimer > 0) startTimer--;
+      else {
+        you.update(); com.update(); com.aiThink();
+        if (you.dead) endGame(false);
+        else if (com.dead) endGame(true);
+      }
+    }
+    ctx.clearRect(0, 0, CW, CH);
+    you.render(ctx); com.render(ctx);
+    drawVS(ctx); drawProjectiles(ctx); drawBanner(ctx);
+
+    $scoreYou.textContent = you.score.toLocaleString();
+    $scoreCom.textContent = com.score.toLocaleString();
+    $nextYou.textContent = nextLabel(you);
+    $nextCom.textContent = nextLabel(com);
+
+    requestAnimationFrame(frame);
+  }
+
+  // ============================================================
+  //  入力
+  // ============================================================
+  function aimAndMaybeDrop(e, doDrop) {
+    if (!running || startTimer > 0) return;
+    const rect = cv.getBoundingClientRect();
+    const cx = (e.touches ? e.touches[0].clientX : e.clientX) - rect.left;
+    if (cx > BW + GAP * 0.4) return; // 相手の土俵は操作不可
+    you.dropX = clamp(cx - you.x, 0, you.w);
+    if (doDrop) you.drop();
+  }
+  cv.addEventListener("mousemove", e => aimAndMaybeDrop(e, false));
+  cv.addEventListener("mousedown", e => aimAndMaybeDrop(e, true));
+  cv.addEventListener("touchmove", e => { aimAndMaybeDrop(e, false); e.preventDefault(); }, { passive: false });
+  cv.addEventListener("touchstart", e => { aimAndMaybeDrop(e, true); e.preventDefault(); }, { passive: false });
+  window.addEventListener("keydown", e => {
+    if (!running || startTimer > 0) return;
+    if (e.code === "Space" || e.code === "ArrowDown") { you.drop(); e.preventDefault(); }
+    if (e.code === "ArrowLeft") you.dropX = clamp(you.dropX - 16, 0, you.w);
+    if (e.code === "ArrowRight") you.dropX = clamp(you.dropX + 16, 0, you.w);
+  });
+
+  document.getElementById("restart").addEventListener("click", newGame);
+  document.querySelectorAll(".diffb").forEach(btn => btn.addEventListener("click", () => {
+    document.querySelectorAll(".diffb").forEach(b => b.classList.remove("on"));
+    btn.classList.add("on"); difficulty = btn.dataset.d; newGame();
+  }));
+  window.addEventListener("resize", () => {
+    const prev = BW; fit();
+    if (Math.abs(BW - prev) > 4) newGame(); // 大きさが変わったら作り直し
+  });
+
+  fit();
+  newGame();
+  frame();
+})();
+</script>
+</body>
+</html>
