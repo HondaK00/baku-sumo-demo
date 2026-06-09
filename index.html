@@ -400,7 +400,7 @@
       return {
         id: this.idSeq++, x, y, vx: 0, vy: o.vy != null ? o.vy : 1 * S, rank, form,
         r: o.r != null ? o.r : radiusForRank(rank), pal: o.pal || paletteForRank(rank),
-        garbage: !!o.garbage, merged: false, spawnT: o.spawnT || 0, sleep: 0, phase: Math.floor(rnd(0, 200)),
+        garbage: !!o.garbage, merged: false, spawnT: o.spawnT || 0, sleep: 0, ageT: 0, phase: Math.floor(rnd(0, 200)),
       };
     }
 
@@ -532,6 +532,7 @@
       const g = GRAV * this.gravMult * S;
       for (const b of this.bodies) {
         if (b.merged) continue;
+        b.ageT++;
         b.vy += g; b.vx *= 0.99; b.x += b.vx; b.y += b.vy;
         if (b.spawnT > 0) b.spawnT--;
         if (b.x - b.r < 0) { b.x = b.r; b.vx = -b.vx * 0.2; }
@@ -547,7 +548,7 @@
             const b = this.bodies[j]; if (b.merged) continue;
             const dx = b.x - a.x, dy = b.y - a.y; let d = Math.hypot(dx, dy); const min = a.r + b.r;
             if (d < min && d > 0) {
-              if (!a.garbage && !b.garbage && a.rank === b.rank && d < min * 0.9) { this.merge(a, b); break; }
+              if (!a.garbage && !b.garbage && a.rank === b.rank) { this.merge(a, b); break; }
               const ov = (min - d) / 2, nx = dx / d, ny = dy / d;
               a.x -= nx * ov; a.y -= ny * ov; b.x += nx * ov; b.y += ny * ov;
               const dvx = b.vx - a.vx, dvy = b.vy - a.vy, p = dvx * nx + dvy * ny;
@@ -568,7 +569,7 @@
       // 土俵際判定
       let danger = false;
       for (const b of this.bodies) {
-        if (b.spawnT === 0 && b.sleep > 8 && b.y - b.r < DEATHY && Math.abs(b.vy) < 1 * S) { danger = true; break; }
+        if (b.ageT > 40 && b.y - b.r < DEATHY) { danger = true; break; }
       }
       if (danger) { this.overTimer++; if (this.overTimer > B.grace) this.dead = true; }
       else this.overTimer = Math.max(0, this.overTimer - 3);
