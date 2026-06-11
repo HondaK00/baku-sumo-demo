@@ -2,8 +2,31 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>爆！すもう 〜対戦〜</title>
+<meta name="description" content="力士を合体・出世させて爆発させる対戦パズル。体型で攻撃が変化するスイカゲーム式の対COM対戦。ブラウザでそのまま遊べます。">
+<meta name="theme-color" content="#241c12">
+<!-- PWA -->
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="爆！すもう">
+<!-- OGP / Twitter -->
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="爆！すもう 〜対戦〜">
+<meta property="og:title" content="爆！すもう 〜対戦〜">
+<meta property="og:description" content="力士を合体させて爆発！体型で攻撃が変わる対戦パズル。ブラウザでそのままCOM対戦。">
+<meta property="og:image" content="https://hondak00.github.io/baku-sumo-demo/ogp.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:url" content="https://hondak00.github.io/baku-sumo-demo/">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="爆！すもう 〜対戦〜">
+<meta name="twitter:description" content="力士を合体させて爆発！体型で攻撃が変わる対戦パズル。">
+<meta name="twitter:image" content="https://hondak00.github.io/baku-sumo-demo/ogp.png">
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body {
@@ -38,6 +61,57 @@
   .diffb.on { background: linear-gradient(#ffd24d, #ff9d2e); color: #3a1d00; border-color: #ffd24d; }
   #tip { font-size: 11px; color: #b69a72; max-width: 520px; text-align: center; line-height: 1.6; }
   #record { font-size: 11px; color: #9a8463; }
+
+  /* 非プレイ中はHUD/操作説明を隠す */
+  body:not([data-screen="playing"]):not([data-screen="result"]) #hud,
+  body:not([data-screen="playing"]):not([data-screen="result"]) #tip { display: none; }
+
+  /* 画面オーバーレイ（タイトル/あそびかた/コレクション/一時停止） */
+  .screen { position: absolute; inset: 0; display: none; flex-direction: column; align-items: center; justify-content: center;
+    gap: 12px; padding: 18px; text-align: center; background: rgba(10,7,4,.92); border-radius: 14px; overflow: auto; z-index: 5; }
+  .screen.show { display: flex; }
+  .logo { font-size: clamp(30px, 9vw, 46px); font-weight: 900; color: #ffcf4d; letter-spacing: 2px; line-height: 1.04;
+    text-shadow: 0 3px 0 #8a4b00, 0 0 22px rgba(255,180,40,.55); }
+  .logo small { display: block; font-size: .42em; color: #ff8a5a; letter-spacing: 5px; margin-top: 6px; }
+  .menu { display: flex; flex-direction: column; gap: 10px; width: min(300px, 86%); margin-top: 4px; }
+  .btn.sub { background: linear-gradient(#727783, #474c55); color: #fff; box-shadow: 0 5px 0 #2b2f35, 0 8px 16px rgba(0,0,0,.4); }
+  .btn.sub:active { box-shadow: 0 2px 0 #2b2f35; }
+  .btn.small { padding: 9px 18px; font-size: 15px; }
+  .scr-title { font-size: 22px; font-weight: 900; color: #ffcf4d; }
+  .scr-foot { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+
+  /* 右上の操作ボタン（消音/一時停止） */
+  .iconbtn { position: absolute; top: 8px; width: 38px; height: 38px; border-radius: 50%; border: none; cursor: pointer;
+    font-size: 18px; background: rgba(0,0,0,.45); color: #fff; z-index: 6; display: none; align-items: center; justify-content: center; }
+  .iconbtn.show { display: flex; }
+  #muteBtn { right: 8px; }
+  #pauseBtn { right: 52px; }
+
+  /* あそびかた */
+  .howto { font-size: 12.5px; line-height: 1.6; color: #e9d3a8; text-align: left; max-width: 360px; }
+  .howto b { color: #ffcf4d; }
+  .formrow { display: flex; align-items: center; gap: 10px; margin: 7px 0; }
+  .formrow canvas { width: 40px; height: 40px; flex: 0 0 auto; }
+  .formrow span { font-size: 12px; }
+  .formrow .atk { color: #ffcf4d; font-weight: 800; }
+
+  /* コレクション */
+  .progress { font-size: 13px; color: #c9b08a; font-weight: 800; }
+  .cardgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); gap: 9px;
+    width: 100%; max-width: 540px; overflow: auto; padding: 4px 2px; }
+  .cardcell { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+  .cardcell canvas { width: 100%; height: auto; border-radius: 8px; display: block; }
+  .cardcell .nm { font-size: 9.5px; color: #e9d3a8; line-height: 1.1; }
+  .cardcell .cnt { font-size: 9px; color: #9a8463; }
+  .cardcell.locked .nm { color: #6f6151; }
+
+  /* 勝利報酬カード */
+  .reward { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+  .reward canvas { width: 150px; height: auto; filter: drop-shadow(0 10px 20px rgba(0,0,0,.55)); animation: cardpop .55s cubic-bezier(.2,1.4,.5,1); }
+  @keyframes cardpop { 0% { transform: scale(.2) rotate(-12deg); opacity: 0; } 70% { transform: scale(1.08); opacity: 1; } 100% { transform: scale(1); } }
+  .reward .new { font-size: 13px; font-weight: 900; color: #ff5a3c; letter-spacing: 2px; }
+  .reward .rname { font-size: 16px; font-weight: 900; color: #fff; }
+  .reward .rrar { font-size: 12px; font-weight: 900; letter-spacing: 2px; }
 </style>
 </head>
 <body>
@@ -58,21 +132,74 @@
   </div>
   <div id="stage">
     <canvas id="cv"></canvas>
-    <div id="overlay">
-      <h1 id="ovTitle">かち！</h1>
-      <p id="ovMsg"></p>
-      <div class="diff">
+
+    <button id="pauseBtn" class="iconbtn" title="一時停止">⏸</button>
+    <button id="muteBtn" class="iconbtn show" title="音のON/OFF">🔊</button>
+
+    <!-- タイトル -->
+    <div id="titleScreen" class="screen show">
+      <div class="logo">爆！すもう<small>〜 対 戦 〜</small></div>
+      <div class="menu">
+        <button class="btn" id="btnStart">はじめる</button>
+        <button class="btn sub" id="btnHowto">あそびかた</button>
+        <button class="btn sub" id="btnCollection">コレクション</button>
+      </div>
+      <div class="diff" id="titleDiff">
         <button class="diffb" data-d="easy">やさしい</button>
         <button class="diffb on" data-d="normal">ふつう</button>
         <button class="diffb" data-d="hard">つよい</button>
       </div>
-      <button class="btn" id="restart">もう一番！</button>
+      <div id="record2" class="progress"></div>
+    </div>
+
+    <!-- あそびかた -->
+    <div id="howtoScreen" class="screen">
+      <div class="scr-title">あそびかた</div>
+      <div class="howto">
+        左（青）があなたの土俵。<b>左右に動かしてクリック/タップで力士を落とす</b>（PCは ← → と Space）。
+        同じ力士がぶつかると<b>合体して出世</b>（序ノ口→…→横綱）。合体した力士の<b>体型で相手への攻撃が変化</b>：
+        <div id="howtoForms"></div>
+        <b>横綱どうしの合体で大爆発！</b> 相手を土俵際（赤線）に押し出せば勝ち。勝つと<b>力士カード</b>がもらえる。
+      </div>
+      <button class="btn small" data-close>とじる</button>
+    </div>
+
+    <!-- コレクション -->
+    <div id="collectionScreen" class="screen">
+      <div class="scr-title">力士カード コレクション</div>
+      <div class="progress" id="collProgress"></div>
+      <div class="cardgrid" id="cardGrid"></div>
+      <button class="btn small" data-close>とじる</button>
+    </div>
+
+    <!-- 一時停止 -->
+    <div id="pauseScreen" class="screen">
+      <div class="scr-title">一時停止</div>
+      <div class="menu">
+        <button class="btn" id="btnResume">つづける</button>
+        <button class="btn sub" id="btnPauseTitle">タイトルへ</button>
+      </div>
+    </div>
+
+    <!-- 結果 -->
+    <div id="overlay">
+      <h1 id="ovTitle">かち！</h1>
+      <p id="ovMsg"></p>
+      <div class="reward" id="reward">
+        <div class="new" id="rewardNew">NEW!</div>
+        <canvas id="rewardCanvas" width="240" height="336"></canvas>
+        <div class="rname" id="rewardName"></div>
+        <div class="rrar" id="rewardRar"></div>
+      </div>
+      <div class="scr-foot">
+        <button class="btn" id="restart">もう一番！</button>
+        <button class="btn sub small" id="btnResultColl">コレクション</button>
+        <button class="btn sub small" id="btnResultTitle">タイトルへ</button>
+      </div>
     </div>
   </div>
   <div id="tip">
-    左半分（青）があなたの土俵。<b>マウス/指で左右に動かして、クリックかタップで力士を落とす</b>（PCは ← → と スペース）。<br>
-    同じ力士がぶつかると<b>合体して出世</b>。合体した力士の<b>体型で相手への攻撃が変化</b>：
-    あんこ型＝おじゃま投下／ソップ型＝重力加速／筋肉型＝ぶちかまし／横綱＝雷電。相手を土俵際に押し出せば勝ち！
+    左（青）があなたの土俵。<b>左右に動かしてクリック/タップで投下</b>（PC: ← → / Space）。同じ力士で合体・出世、<b>体型で攻撃が変化</b>。相手を土俵際へ！
   </div>
 </div>
 
@@ -660,6 +787,7 @@
   let actx = null;
   function sfx(type, n = 0) {
     try {
+      if (muted) return;
       if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)();
       const t = actx.currentTime, o = actx.createOscillator(), g = actx.createGain();
       o.connect(g); g.connect(actx.destination);
@@ -678,39 +806,146 @@
   }
 
   // ============================================================
-  //  ゲーム制御
+  //  力士カード（勝利報酬）
+  // ============================================================
+  const RARITY = {
+    N:   { label: "N",   border: "#9aa7b3", bg1: "#3a4048", bg2: "#252a30", w: 60 },
+    R:   { label: "R",   border: "#4fd0ff", bg1: "#1d4a63", bg2: "#102a3a", w: 28 },
+    SR:  { label: "SR",  border: "#c08bff", bg1: "#3e2a6b", bg2: "#241640", w: 10 },
+    SSR: { label: "SSR", border: "#ffd24d", bg1: "#6b4e16", bg2: "#3a2a08", w: 2 },
+  };
+  const CARDS = [
+    { id: "c01", name: "ちゃんこ丸", form: "anko",  rank: 1, rarity: "N" },
+    { id: "c02", name: "土俵丸",     form: "anko",  rank: 2, rarity: "N" },
+    { id: "c03", name: "稽古熱",     form: "soppu", rank: 1, rarity: "N" },
+    { id: "c04", name: "押し太郎",   form: "power", rank: 2, rarity: "N" },
+    { id: "c05", name: "新弟子改",   form: "soppu", rank: 2, rarity: "N" },
+    { id: "c06", name: "福ノ山",     form: "anko",  rank: 5, rarity: "R" },
+    { id: "c07", name: "突風",       form: "soppu", rank: 4, rarity: "R" },
+    { id: "c08", name: "巌石",       form: "power", rank: 4, rarity: "R" },
+    { id: "c09", name: "黒帯ノ里",   form: "power", rank: 5, rarity: "R" },
+    { id: "c10", name: "大黒柱",     form: "anko",  rank: 8, rarity: "SR" },
+    { id: "c11", name: "不知火",     form: "soppu", rank: 7, rarity: "SR" },
+    { id: "c12", name: "雷電関",     form: "power", rank: 7, rarity: "SR" },
+    { id: "c13", name: "横綱 雲龍",  form: "yokozuna", rank: 9, rarity: "SSR" },
+    { id: "c14", name: "横綱 大爆",  form: "yokozuna", rank: 9, rarity: "SSR" },
+  ];
+
+  let collection = {};
+  try { collection = JSON.parse(localStorage.getItem("baku_cards") || "{}") || {}; } catch (e) { collection = {}; }
+  function saveCollection() { try { localStorage.setItem("baku_cards", JSON.stringify(collection)); } catch (e) {} }
+
+  // カードを canvas に描画（owned=false なら未獲得シルエット）
+  function drawCard(canvas, card, owned, t) {
+    const c = canvas.getContext("2d"), W = canvas.width, H = canvas.height;
+    c.clearRect(0, 0, W, H);
+    const rc = RARITY[card.rarity];
+    const g = c.createLinearGradient(0, 0, 0, H);
+    g.addColorStop(0, owned ? rc.bg1 : "#23262b"); g.addColorStop(1, owned ? rc.bg2 : "#14161a");
+    roundRect(c, 2, 2, W - 4, H - 4, W * 0.08); c.fillStyle = g; c.fill();
+    c.lineWidth = Math.max(2, W * 0.035); c.strokeStyle = owned ? rc.border : "#3a3f45";
+    roundRect(c, 2, 2, W - 4, H - 4, W * 0.08); c.stroke();
+    if (owned) {
+      c.fillStyle = rc.border; c.font = `900 ${Math.round(W * 0.13)}px sans-serif`; c.textAlign = "left"; c.textBaseline = "alphabetic";
+      c.fillText(rc.label, W * 0.10, H * 0.15);
+      c.fillStyle = "rgba(255,255,255,.5)"; c.font = `800 ${Math.round(W * 0.085)}px "Hiragino Maru Gothic ProN", sans-serif`; c.textAlign = "right";
+      c.fillText(FORM_NAMES[card.form], W * 0.9, H * 0.15);
+      const r = W * 0.30;
+      c.save(); c.translate(W / 2, H * 0.49); (DRAW[card.form] || drawAnko)(c, r, paletteForRank(card.rank), t || 0); c.restore();
+      c.fillStyle = "#fff"; c.textAlign = "center"; c.font = `900 ${Math.round(W * 0.135)}px "Hiragino Maru Gothic ProN", sans-serif`;
+      c.fillText(card.name, W / 2, H * 0.9);
+    } else {
+      c.fillStyle = "#454b52"; c.textAlign = "center"; c.textBaseline = "middle";
+      c.font = `900 ${Math.round(W * 0.4)}px sans-serif`; c.fillText("?", W / 2, H * 0.5); c.textBaseline = "alphabetic";
+    }
+  }
+
+  // ガチャ：勝利でカード抽選（「つよい」は確率UP）
+  function gacha() {
+    let roll = Math.random() * 100;
+    if (difficulty === "hard") roll = Math.min(roll, Math.random() * 100);
+    const rar = roll < RARITY.SSR.w ? "SSR"
+      : roll < RARITY.SSR.w + RARITY.SR.w ? "SR"
+      : roll < RARITY.SSR.w + RARITY.SR.w + RARITY.R.w ? "R" : "N";
+    const pool = CARDS.filter(c => c.rarity === rar);
+    const card = pool[Math.floor(Math.random() * pool.length)] || CARDS[0];
+    const isNew = !collection[card.id];
+    collection[card.id] = (collection[card.id] || 0) + 1; saveCollection();
+    return { card, isNew };
+  }
+
+  // ============================================================
+  //  ゲーム制御 / 画面遷移
   // ============================================================
   let you, com, AI = AI_CFG.normal, running = false, startTimer = 0, difficulty = "normal";
+  let paused = false, screen = "title", muted = localStorage.getItem("baku_muted") === "1";
   let wins = Number(localStorage.getItem("baku_w") || 0), losses = Number(localStorage.getItem("baku_l") || 0);
 
-  const $scoreYou = document.getElementById("scoreYou");
-  const $scoreCom = document.getElementById("scoreCom");
-  const $nextYou = document.getElementById("nextYou");
-  const $nextCom = document.getElementById("nextCom");
-  const $record = document.getElementById("record");
-  const $ov = document.getElementById("overlay");
-  const $ovTitle = document.getElementById("ovTitle");
-  const $ovMsg = document.getElementById("ovMsg");
+  const $ = id => document.getElementById(id);
+  const $scoreYou = $("scoreYou"), $scoreCom = $("scoreCom"), $nextYou = $("nextYou"), $nextCom = $("nextCom"), $record = $("record");
+  const $ov = $("overlay"), $ovTitle = $("ovTitle"), $ovMsg = $("ovMsg");
+  const $reward = $("reward"), $rewardNew = $("rewardNew"), $rewardName = $("rewardName"), $rewardRar = $("rewardRar"), $rewardCanvas = $("rewardCanvas");
+  const titleScreen = $("titleScreen"), howtoScreen = $("howtoScreen"), collectionScreen = $("collectionScreen"), pauseScreen = $("pauseScreen");
+  const muteBtn = $("muteBtn"), pauseBtn = $("pauseBtn");
 
   function nextLabel(p) { return "つぎ: " + RANK_NAMES[p.current.rank] + "(" + FORM_NAMES[p.current.form] + ")"; }
 
-  function newGame() {
+  function setScreen(name) {
+    screen = name; document.body.dataset.screen = name;
+    titleScreen.classList.toggle("show", name === "title");
+    howtoScreen.classList.toggle("show", name === "howto");
+    collectionScreen.classList.toggle("show", name === "collection");
+    if (name !== "result") $ov.classList.remove("show");
+    pauseBtn.classList.toggle("show", name === "playing");
+  }
+
+  function buildBoards() {
     AI = AI_CFG[difficulty];
     you = new Board(0, false, "#4a90d9");
     com = new Board(BW + GAP, true, "#d9534f");
     you.opponent = com; com.opponent = you;
     projectiles = [];
-    running = true; startTimer = 70;
-    $ov.classList.remove("show");
+  }
+
+  function startMatch() {
+    buildBoards();
+    running = true; paused = false; startTimer = 70;
+    pauseScreen.classList.remove("show");
+    setScreen("playing");
     $record.textContent = wins + "勝 " + losses + "敗";
   }
 
+  function goTitle() {
+    running = false; paused = false;
+    pauseScreen.classList.remove("show");
+    if (!you || !com) buildBoards();
+    updateTitleInfo();
+    setScreen("title");
+  }
+
+  function updateTitleInfo() {
+    const owned = CARDS.filter(c => collection[c.id]).length;
+    $("record2").textContent = `通算 ${wins}勝 ${losses}敗　｜　カード ${owned}/${CARDS.length}`;
+  }
+
   function endGame(playerWon) {
-    running = false;
+    running = false; paused = false;
     if (playerWon) { wins++; localStorage.setItem("baku_w", wins); $ovTitle.textContent = "かち！"; $ovTitle.style.color = "#ffd24d"; sfx("win"); }
     else { losses++; localStorage.setItem("baku_l", losses); $ovTitle.textContent = "まけ…"; $ovTitle.style.color = "#7fa9d9"; sfx("lose"); }
     $ovMsg.textContent = `あなた ${you.score.toLocaleString()}　-　COM ${com.score.toLocaleString()}　（通算 ${wins}勝 ${losses}敗）`;
     $record.textContent = wins + "勝 " + losses + "敗";
+    if (playerWon) {
+      const res = gacha();
+      $reward.style.display = "flex";
+      $rewardNew.style.display = res.isNew ? "block" : "none";
+      drawCard($rewardCanvas, res.card, true, 0);
+      $rewardName.textContent = res.card.name;
+      $rewardRar.textContent = RARITY[res.card.rarity].label + " ・ " + FORM_NAMES[res.card.form];
+      $rewardRar.style.color = RARITY[res.card.rarity].border;
+    } else {
+      $reward.style.display = "none";
+    }
+    setScreen("result");
     $ov.classList.add("show");
   }
 
@@ -747,7 +982,7 @@
 
   function frame() {
     tick++;
-    if (running) {
+    if (running && !paused) {
       if (startTimer > 0) startTimer--;
       else {
         you.update(); com.update(); com.aiThink();
@@ -756,22 +991,23 @@
       }
     }
     ctx.clearRect(0, 0, CW, CH);
-    you.render(ctx); com.render(ctx);
-    drawVS(ctx); drawProjectiles(ctx); drawBanner(ctx);
-
-    $scoreYou.textContent = you.score.toLocaleString();
-    $scoreCom.textContent = com.score.toLocaleString();
-    $nextYou.textContent = nextLabel(you);
-    $nextCom.textContent = nextLabel(com);
-
+    if (you && com) {
+      you.render(ctx); com.render(ctx);
+      drawVS(ctx); drawProjectiles(ctx); drawBanner(ctx);
+      $scoreYou.textContent = you.score.toLocaleString();
+      $scoreCom.textContent = com.score.toLocaleString();
+      $nextYou.textContent = nextLabel(you);
+      $nextCom.textContent = nextLabel(com);
+    }
     requestAnimationFrame(frame);
   }
 
   // ============================================================
   //  入力
   // ============================================================
+  function live() { return screen === "playing" && running && !paused && startTimer === 0; }
   function aimAndMaybeDrop(e, doDrop) {
-    if (!running || startTimer > 0) return;
+    if (!live()) return;
     const rect = cv.getBoundingClientRect();
     const cx = (e.touches ? e.touches[0].clientX : e.clientX) - rect.left;
     if (cx > BW + GAP * 0.4) return; // 相手の土俵は操作不可
@@ -783,24 +1019,91 @@
   cv.addEventListener("touchmove", e => { aimAndMaybeDrop(e, false); e.preventDefault(); }, { passive: false });
   cv.addEventListener("touchstart", e => { aimAndMaybeDrop(e, true); e.preventDefault(); }, { passive: false });
   window.addEventListener("keydown", e => {
-    if (!running || startTimer > 0) return;
+    if (e.code === "Escape" && screen === "playing") { togglePause(); return; }
+    if (!live()) return;
     if (e.code === "Space" || e.code === "ArrowDown") { you.drop(); e.preventDefault(); }
     if (e.code === "ArrowLeft") you.dropX = clamp(you.dropX - 16, 0, you.w);
     if (e.code === "ArrowRight") you.dropX = clamp(you.dropX + 16, 0, you.w);
   });
 
-  document.getElementById("restart").addEventListener("click", newGame);
-  document.querySelectorAll(".diffb").forEach(btn => btn.addEventListener("click", () => {
-    document.querySelectorAll(".diffb").forEach(b => b.classList.remove("on"));
-    btn.classList.add("on"); difficulty = btn.dataset.d; newGame();
+  // ---- 一時停止 / 消音 ----
+  function togglePause() {
+    if (screen !== "playing" || !running) return;
+    paused = !paused; pauseScreen.classList.toggle("show", paused);
+  }
+  pauseBtn.addEventListener("click", togglePause);
+  $("btnResume").addEventListener("click", () => { paused = false; pauseScreen.classList.remove("show"); });
+  $("btnPauseTitle").addEventListener("click", goTitle);
+  function updateMute() { muteBtn.textContent = muted ? "🔇" : "🔊"; muteBtn.classList.add("show"); }
+  muteBtn.addEventListener("click", () => { muted = !muted; localStorage.setItem("baku_muted", muted ? "1" : "0"); updateMute(); });
+
+  // ---- 難易度（タイトル） ----
+  document.querySelectorAll("#titleDiff .diffb").forEach(btn => btn.addEventListener("click", () => {
+    document.querySelectorAll("#titleDiff .diffb").forEach(b => b.classList.remove("on"));
+    btn.classList.add("on"); difficulty = btn.dataset.d;
   }));
+
+  // ---- メニュー遷移 ----
+  $("btnStart").addEventListener("click", startMatch);
+  $("restart").addEventListener("click", startMatch);
+  $("btnHowto").addEventListener("click", () => { buildHowto(); setScreen("howto"); });
+  $("btnCollection").addEventListener("click", () => { buildCollection(); setScreen("collection"); });
+  $("btnResultColl").addEventListener("click", () => { buildCollection(); setScreen("collection"); });
+  $("btnResultTitle").addEventListener("click", goTitle);
+  document.querySelectorAll("[data-close]").forEach(b => b.addEventListener("click", goTitle));
+
+  // ---- あそびかた（体型→攻撃） ----
+  function buildHowto() {
+    const host = $("howtoForms"); host.innerHTML = "";
+    const rows = [
+      { form: "anko", rank: 5, atk: "のしかかり（おじゃま力士を投下）" },
+      { form: "soppu", rank: 4, atk: "突き押し（相手の重力をUP）" },
+      { form: "power", rank: 6, atk: "ぶちかまし（相手の山を横へ）" },
+      { form: "yokozuna", rank: 9, atk: "雷電（地震＋投下／最上位）" },
+    ];
+    for (const r of rows) {
+      const row = document.createElement("div"); row.className = "formrow";
+      const cnv = document.createElement("canvas"); cnv.width = 80; cnv.height = 80;
+      const c = cnv.getContext("2d"); c.save(); c.translate(40, 46); (DRAW[r.form] || drawAnko)(c, 30, paletteForRank(r.rank), 0); c.restore();
+      const sp = document.createElement("span"); sp.innerHTML = `<b>${FORM_NAMES[r.form]}</b> → <span class="atk">${r.atk}</span>`;
+      row.appendChild(cnv); row.appendChild(sp); host.appendChild(row);
+    }
+  }
+
+  // ---- コレクション ----
+  function buildCollection() {
+    const grid = $("cardGrid"); grid.innerHTML = "";
+    let owned = 0;
+    for (const card of CARDS) {
+      const cnt = collection[card.id] || 0; if (cnt) owned++;
+      const cell = document.createElement("div"); cell.className = "cardcell" + (cnt ? "" : " locked");
+      const cnv = document.createElement("canvas"); cnv.width = 150; cnv.height = 210;
+      drawCard(cnv, card, !!cnt, 0);
+      const nm = document.createElement("div"); nm.className = "nm"; nm.textContent = cnt ? card.name : "？？？";
+      cell.appendChild(cnv); cell.appendChild(nm);
+      if (cnt > 1) { const ct = document.createElement("div"); ct.className = "cnt"; ct.textContent = "×" + cnt; cell.appendChild(ct); }
+      grid.appendChild(cell);
+    }
+    $("collProgress").textContent = `あつめた力士　${owned} / ${CARDS.length}`;
+  }
+
+  // ---- リサイズ ----
   window.addEventListener("resize", () => {
     const prev = BW; fit();
-    if (Math.abs(BW - prev) > 4) newGame(); // 大きさが変わったら作り直し
+    if (Math.abs(BW - prev) > 2 && screen !== "playing") buildBoards();
   });
 
+  // ---- PWA（Service Worker） ----
+  if ("serviceWorker" in navigator && location.protocol.indexOf("http") === 0) {
+    window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
+  }
+
+  // ---- 起動 ----
   fit();
-  newGame();
+  updateMute();
+  buildBoards();
+  updateTitleInfo();
+  setScreen("title");
   frame();
 })();
 </script>

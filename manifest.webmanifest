@@ -1,0 +1,16 @@
+{
+  "name": "爆！すもう 〜対戦〜",
+  "short_name": "爆！すもう",
+  "description": "力士を合体させて爆発させる対戦パズル。体型で攻撃が変化するスイカゲーム式の対COM対戦。",
+  "lang": "ja",
+  "start_url": ".",
+  "scope": ".",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0d0a07",
+  "theme_color": "#241c12",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}
